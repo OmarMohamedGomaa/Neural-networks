@@ -1,7 +1,6 @@
 # Neural Networks Project
 
 This repository contains a simple neural network implementation in Python.
-
 ## Contents
 
 - `Nerual network.py`: Main script for training and evaluating the neural network.
