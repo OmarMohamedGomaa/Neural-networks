@@ -1,14 +1,20 @@
 import numpy as np
 
+
+
 class Neural_network:
     def __init__(self,layers):
         self.W = []
         self.b = []
+        self.vw = []
+        self.vb = []
         self.layers = layers 
         for i in range(len(layers)-1):
-            self.W.append(np.random.randn(layers[i],layers[i+1])* np.sqrt(2/784))
+            self.W.append(np.random.randn(layers[i],layers[i+1])* np.sqrt(2/layers[i]))
+            self.vw.append(np.zeros((layers[i],layers[i+1])))
             self.b.append(np.zeros((1,layers[i+1])))
-   
+            self.vb.append(np.zeros((1,layers[i+1])))
+    
     def leaky_relu(self, z):
         return np.maximum(0.01*z, z)
 
@@ -25,20 +31,27 @@ class Neural_network:
         #z 0 0 0 0
         #a x 0 0 0 S
         A = [X]
+        D = []
         for i in range(len(self.layers)-1):
             Z.append(A[i] @ self.W[i] + self.b[i])
             if i < len(self.layers)-2: 
                 a  = self.leaky_relu(Z[i])
-                d = np.random.randn(a.shape) < keep_prob
-                A.append(np.multiply(a,d))
+                if keep_prob < 1:
+                    d = (np.random.rand(*a.shape) < keep_prob)
+                    a = a * d
+                    D.append(d)
+                    a = a / keep_prob
+                    A.append(a)
+                else:
+                    A.append(a)
             else :
                 A.append(self.soft_max(Z[i]))
                 
-        return A,Z
+        return A,Z,D
     
     
     def predict(self,X):
-        a,z = self.forward(X)
+        a,z,d = self.forward(X)
         return a[-1]
     
     
@@ -51,13 +64,13 @@ class Neural_network:
             loss += np.sum(np.sum(self.W[i]**2,axis=1),axis=0) 
         return loss*lmda / m
     
-    def backpropagate(self,X,Y,alpha, lmda,keep_prob=1):
+    def backpropagate(self,X,Y,alpha, lmda,keep_prob=1, beta = 0):
         #z 0 0 0 0
         #a x 0 0 0 S
         db = []
         dw = []
         m = len(X)
-        A,Z = self.forward(X,keep_prob)
+        A,Z,D = self.forward(X,keep_prob)
         
         dz = A[-1] - Y
         for i in reversed(range(len(Z))):
@@ -67,34 +80,53 @@ class Neural_network:
             # da = dz @ self.W[i].T
             # a(i) = relu z (i-1)
             if i > 0:
-                dz = self.leaky_relu_deriv(Z[i-1]) * (dz @ self.W[i].T)
+                dz = dz @ self.W[i].T
+                if keep_prob < 1:
+                    dz = dz * D[i-1] / keep_prob
+
+                dz = dz * self.leaky_relu_deriv(Z[i-1])
         
         
         dw.reverse()
         db.reverse()
         for i in range(len(self.W)):
-            self.W[i] -= (dw[i] + lmda * self.W[i]) * alpha /m
-            self.b[i] -= db[i] * alpha /m
+            #regularization 
+            dw[i] =  (dw[i] + lmda * self.W[i]) /m
+            db[i] = db[i] /m
         
+            #momentum
+            self.vw[i] = beta * self.vw[i] + (1-beta)* dw[i]
+            self.vb[i] = beta * self.vb[i] + (1-beta)* db[i]
+                
+            self.W[i] -= alpha * self.vw[i]
+            self.b[i] -= alpha * self.vb[i]
+            
+                
         return self.loss(Y,A[-1]) + self.regularization_loss(lmda,m)
     
-    def fit(self, train_data, labels, epochs, dev_data,dev_labels,learning_rate, batch_size=32,lmda = 0, keep_prob = 1):
+    
+    def fit(self, train_data, labels, epochs, dev_data,dev_labels,learning_rate, batch_size=64,Weight_decay_coefficient = 0, keep_prob = 1 ,momentum = 0 , patience = 0 , min_improvement = -np.inf):
         m = len(train_data)
         dev_cost = 0
         for epoch in range(epochs):
             print("epoch:", epoch+1)
             loss = 0
-            
+            Pcounter =0
             for i in range(0, m, batch_size):
                 X_batch = train_data[i:i+batch_size]
                 Y_batch = labels[i:i+batch_size]
-                loss += self.backpropagate(X_batch, Y_batch, learning_rate ,lmda ,keep_prob)
+                loss += self.backpropagate(X_batch, Y_batch, alpha=learning_rate , lmda=Weight_decay_coefficient ,keep_prob=keep_prob,beta=momentum)
+            
             S = self.predict(dev_data)
-            C = self.loss(dev_labels,S) + self.regularization_loss(lmda,len(dev_labels))
+            C = self.loss(dev_labels,S) + self.regularization_loss(Weight_decay_coefficient,len(dev_labels))
             print("Change : ",(dev_cost - C) / len(dev_labels))
-            if ((dev_cost - C) / len(dev_labels)) < 0.00001 and dev_cost > 0:
-                print("Early interrupt")
-                return 
+            
+            if ((dev_cost - C) / len(dev_labels)) < min_improvement and dev_cost > 0:
+                Pcounter += 1
+            
+            if(Pcounter > patience):
+                return
+            
             dev_cost = C
             print("dev cost:", dev_cost/len(dev_labels))
             print("loss:", loss/m)

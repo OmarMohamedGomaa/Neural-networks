@@ -16,24 +16,31 @@ dev_labels =   train_labels[40000:]
 train_values =  train_values[:40000]/255
 train_labels = train_labels[:40000]
 model = nn([784 , 128 , 64 , 64, 10])
-model.fit(train_data=train_values,labels =train_labels,dev_data=dev_values,dev_labels=dev_labels,learning_rate=0.005,epochs=50)
-m = len(train_values[40000:])
 
 
-predictions = model.predict(dev_labels)
-print ("model1 loss on unseen data: ",(model.loss(dev_labels,predictions) )/m)
+model.fit(train_data=train_values,
+    labels=train_labels,
+    dev_data=dev_values,
+    dev_labels=dev_labels,
+    momentum=0.9,
+    learning_rate=0.008,
+    epochs=40,
+    Weight_decay_coefficient=0.0003)
+
+
+
 wrong_count = 0
-
-for i in range(len(predictions)):
-    if predictions[i] != dev_labels[i]:
-        wrong_count +=1
-     
-print(wrong_count/len(predictions)*100,"%","error on unseen data")
-
 trained_predictions = model.predict(train_values)
-wrong_count = 0
-for i in range(len(trained_predictions)):
-    if trained_predictions[i] != train_labels[i]:
-        wrong_count +=1
-     
-print(wrong_count/len(trained_predictions)*100,"%","error on seen data")
+pred_classes = np.argmax(trained_predictions, axis=1)
+true_classes = np.array(labels[:40000])
+
+wrong_count = np.sum(pred_classes != true_classes)
+
+print(wrong_count / len(pred_classes) * 100, "%"," error on seen data")
+
+untrained_predictions = model.predict(dev_values)
+pred_classes = np.argmax(untrained_predictions, axis=1)
+true_classes = np.array(labels[40000:])
+wrong_count = np.sum(pred_classes != true_classes)
+
+print(wrong_count/len(untrained_predictions)*100,"%","error on unseen data")
