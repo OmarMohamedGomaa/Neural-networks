@@ -23,10 +23,13 @@ model.fit(train_data=train_values,
     dev_data=dev_values,
     dev_labels=dev_labels,
     momentum=0.9,
-    learning_rate=0.008,
-    epochs=40,
-    Weight_decay_coefficient=0.0003)
-
+    learning_rate=0.0003,
+    epochs=20,
+    Weight_decay_coefficient=0.00766831,
+    adam=True,
+    patience= 3,
+    min_improvement=0.005
+    )
 
 
 wrong_count = 0
